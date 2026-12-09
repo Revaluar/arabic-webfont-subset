@@ -25,6 +25,9 @@ LITERAL = re.compile(r'"((?:[^"\\]|\\.)*)"|\'((?:[^\'\\]|\\.)*)\'|`([^`]*)`')
 
 def collect(args):
     texts = {BASE_TEXT}
+    for pattern in args.strings_from + args.text_file:
+        if not glob.glob(pattern, recursive=True):
+            sys.exit(f"no sample files matched {pattern!r}")
     for pattern in args.strings_from:
         for path in glob.glob(pattern, recursive=True):
             src = open(path, encoding="utf8").read()
@@ -93,7 +96,9 @@ def main():
     paths = sorted({p for pattern in args.fonts for p in glob.glob(pattern, recursive=True)})
     if not paths:
         sys.exit("no font files matched")
-    if args.out_dir:
+    if args.out_dir and len({os.path.basename(p) for p in paths}) != len(paths):
+        sys.exit("--out-dir: two fonts share a file name and would overwrite each other")
+    if args.out_dir and not args.dry_run:
         os.makedirs(args.out_dir, exist_ok=True)
 
     failed = False
@@ -110,7 +115,13 @@ def main():
                   f"{len(texts)} strings identical)")
             if args.dry_run or after >= before:
                 continue
-            shutil.copyfile(dst, os.path.join(args.out_dir, os.path.basename(src)) if args.out_dir else src)
+            target = os.path.join(args.out_dir, os.path.basename(src)) if args.out_dir else src
+            # write next to the target, then rename: atomic, and replaces a symlink instead of writing through it
+            fd, part = tempfile.mkstemp(dir=os.path.dirname(target) or ".", suffix=".part")
+            os.close(fd)
+            shutil.copyfile(dst, part)
+            shutil.copymode(src, part)
+            os.replace(part, target)
     sys.exit(1 if failed else 0)
 
 
