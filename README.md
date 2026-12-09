@@ -4,7 +4,7 @@ Make Arabic (or any) web fonts smaller **without changing a single rendered glyp
 
 Large Arabic families ship stylistic sets, swashes and alternates that a browser never turns on unless your CSS asks for them. Removing them typically saves 15-25% per file while keeping every codepoint. The risk is that Arabic shaping is fragile: drop the wrong lookup and letters stop joining, marks drift, or a ligature disappears. You rarely notice that by eye.
 
-This tool subsets each font, then shapes every string your site actually renders through **HarfBuzz** (the shaping engine Chrome, Firefox and Android use), once with the original font and once with the subset. Glyph IDs, advances and offsets must match exactly. If anything differs, the original file is kept and the run fails.
+This tool subsets each font, then shapes every string your site actually renders through **HarfBuzz** (the shaping engine Chrome, Firefox and Android use), once with the original font and once with the subset. Glyph names, horizontal advances and x/y offsets must match exactly. If anything differs, the original file is kept and the run fails.
 
 ## Results
 
@@ -36,16 +36,20 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 .venv/bin/python subset.py --strings-from 'src/**/*.tsx' --features ss01 'fonts/*.woff2'
 ```
 
-Input format is kept: `.woff2` stays `.woff2`, `.ttf` stays `.ttf`. Running it on an already-subset file is a no-op. Exit code is `1` if any font was kept because shaping changed, so it works as a CI step.
+Input format is kept: `.woff2` stays `.woff2`, `.ttf` stays `.ttf`. Running it on an already-subset file re-subsets and re-checks it, and rewrites it only if the new subset is smaller. Each file is replaced atomically (written next to it, then renamed). With `--out-dir`, two fonts with the same file name are an error. A `--strings-from` or `--text-file` glob that matches no files is an error.
+
+Exit code is `1` if any font was kept because shaping changed, so it works as a CI step. It is also `1` when no font or sample file matched, or on a crash (for example an unreadable font); fonts processed before a crash are already replaced.
 
 ## What is kept and what is dropped
 
-- **Kept:** every codepoint in the font, and fontTools' default layout features: Arabic joining (`init`, `medi`, `fina`, `isol`), required ligatures (`rlig`), `ccmp`, `liga`, `calt`, `kern`, `mark`, `mkmk`, `locl` and the rest of the features a browser applies on its own. Name tables are kept intact.
+- **Kept:** every codepoint in the font, and fontTools' default layout features: Arabic joining (`init`, `medi`, `fina`, `isol`), required ligatures (`rlig`), `ccmp`, `liga`, `calt`, `kern`, `mark`, `mkmk`, `locl` and the rest of the features a browser applies on its own. All name IDs and languages are kept, but legacy (non-Unicode) name records are dropped.
 - **Dropped:** discretionary features such as `ss01`-`ss20`, `salt`, `swsh`, `dlig`, `case`, `aalt`, and the glyphs that only they reach. Pass `--features` to keep any you use.
 
 ## Limits, honestly
 
 - The check is only as good as the sample. Strings built at runtime (user names, CMS content) are not in your source; add representative text with `--text-file`.
+- `--strings-from` reads quoted string literals (`"..."`, `'...'`, `` `...` ``) only. JSX text between tags (`<p>مرحبا</p>`) is not sampled; put that copy in a `--text-file`.
+- Only horizontal layout is checked: vertical advances (`y_advance`, used by vertical text) are not compared.
 - It shapes with default features plus `--features`. Shaping with CSS `font-variant-*` properties that map to other features is not checked unless you list those features.
 - Variable fonts are subset fine, but shaping is checked at the default instance only.
 - **Check your font licence.** Some licences forbid modification or subsetting, and the SIL OFL treats a subset as a modified version, which matters for fonts with a Reserved Font Name. This tool does not decide that for you.
