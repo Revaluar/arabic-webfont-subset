@@ -20,10 +20,11 @@ On a large Arabic type family (Sans and Serif Display) used by [revaluar.com](ht
 ## Install
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+python3 -m venv .venv && .venv/bin/pip install --only-binary :all: -r requirements.txt
 ```
 
-`requirements.txt` pins exact versions with hashes, so pip refuses a changed or tampered package. To update,
+`requirements.txt` pins exact versions with hashes, so pip refuses a changed or tampered package. `--only-binary :all:`
+installs only those hash-pinned wheels; a source build would fetch its build dependencies without hash checks. To update,
 bump all three versions and replace their hashes (from PyPI) in one change.
 
 ## Use
