@@ -119,9 +119,13 @@ def main():
             # write next to the target, then rename: atomic, and replaces a symlink instead of writing through it
             fd, part = tempfile.mkstemp(dir=os.path.dirname(target) or ".", suffix=".part")
             os.close(fd)
-            shutil.copyfile(dst, part)
-            shutil.copymode(src, part)
-            os.replace(part, target)
+            try:
+                shutil.copyfile(dst, part)
+                shutil.copymode(src, part)
+                os.replace(part, target)
+            except BaseException:
+                os.unlink(part)
+                raise
     sys.exit(1 if failed else 0)
 
 
