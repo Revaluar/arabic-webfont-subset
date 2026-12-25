@@ -38,7 +38,8 @@ def collect(args):
     return sorted(texts)
 
 
-def shaped(path, texts, features):
+def shaped(path, texts, features, names):
+    """names: glyph names by glyph ID. IDs shift in the subset, and TrueType subsets store no names."""
     face = hb.Face(hb.Blob.from_file_path(path))
     font = hb.Font(face)
     out = []
@@ -47,7 +48,7 @@ def shaped(path, texts, features):
         buf.add_str(text)
         buf.guess_segment_properties()
         hb.shape(font, buf, features)
-        out.append([(font.glyph_to_string(i.codepoint), p.x_advance, p.x_offset, p.y_offset)
+        out.append([(names[i.codepoint], p.x_advance, p.x_offset, p.y_offset)
                     for i, p in zip(buf.glyph_infos, buf.glyph_positions)])
     return out
 
@@ -71,10 +72,12 @@ def subset_one(src, dst, keep_features):
     opts.notdef_outline = True
     opts.layout_features += keep_features
     font = subset.load_font(src, opts)
+    before = font.getGlyphOrder()
     sub = subset.Subsetter(opts)
     sub.populate(unicodes=font.getBestCmap().keys())  # keep every codepoint
     sub.subset(font)
     subset.save_font(font, dst, opts)
+    return before, font.getGlyphOrder()
 
 
 def main():
@@ -105,8 +108,8 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         for src in paths:
             dst = os.path.join(tmp, os.path.basename(src))
-            subset_one(src, dst, args.features)
-            if shaped(as_sfnt(src, tmp), texts, features) != shaped(as_sfnt(dst, tmp), texts, features):
+            names, sub_names = subset_one(src, dst, args.features)
+            if shaped(as_sfnt(src, tmp), texts, features, names) != shaped(as_sfnt(dst, tmp), texts, features, sub_names):
                 print(f"KEPT  {src}: shaping changed, original left alone")
                 failed = True
                 continue
